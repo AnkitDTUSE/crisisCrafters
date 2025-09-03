@@ -1,4 +1,4 @@
-// packages && models import 
+// packages && models import
 const express = require("express");
 const mongoose = require("mongoose");
 const cookieParser = require("cookie-parser");
@@ -15,10 +15,8 @@ const { escape } = require("querystring");
 //main app creation
 const app = express();
 
-
 //setting view engine --> EJS
 app.set("view engine", "ejs");
-
 
 //setting up middlewares
 app.use(express.static(path.join(__dirname, "public")));
@@ -34,7 +32,6 @@ app.use(
 );
 app.use(flash());
 
-
 //routes
 
 // index ('/') route
@@ -43,14 +40,39 @@ app.get("/", (req, res) => {
   res.render("index");
 });
 
-//new user creation route 
-app.get("/create", (req, res) => {
+//admin creation
+
+app.get("/create/admin",async (req, res) => {
+  if(await adminModel.find({}) > 0 ) return res.send("no more than 1 admin is allowed");
+  res.render("createAdmin");
+});
+
+app.post("/create/admin", (req, res) => {
+  let { name, adminId, phnNo, password } = req.body;
+  bcrypt.genSalt(10, (err, salt) => {
+    bcrypt.hash(password, salt, async (err, hash) => {
+      let admin = await adminModel.create({
+        name,
+        adminId,
+        phnNo,
+        password: hash,
+      });
+      let token = jwt.sign({adminId},"ssshhh");
+      res.cookie("token",token);
+      req.flash("success","Admin created successfully")
+      res.redirect('/login/admin');
+    });
+  });
+});
+
+//new user creation route
+app.get("/create/user", (req, res) => {
   res.render("createUser");
 });
 
-app.post("/create", async (req, res) => {
+app.post("/create/user", async (req, res) => {
   let { name, roll, guardian, phnNo1, phnNo2, password } = req.body;
-  
+
   //checking if the user already existsss
   if (await studentModel.findOne({ roll })) {
     req.flash("error", "user already existed please login");
@@ -70,15 +92,18 @@ app.post("/create", async (req, res) => {
       });
       let token = jwt.sign({ roll, userId: newStudent._id }, "ssshhhhh");
       res.cookie("token", token);
-      res.redirect("/welcome");
+      req.flash("success", "user created successfully, please login");
+      res.redirect("/login");
     });
   });
 });
 
-
 //login route
 app.get("/login", (req, res) => {
-  res.render("login", { error: req.flash("error") });
+  res.render("login", {
+    error: req.flash("error"),
+    success: req.flash("success"),
+  });
 });
 
 app.post("/login", async (req, res) => {
@@ -86,7 +111,7 @@ app.post("/login", async (req, res) => {
   try {
     let user = await studentModel.findOne({ roll });
 
-    //login detail check and comparision of passwords 
+    //login detail check and comparision of passwords
     bcrypt.compare(password, user.password, (err, result) => {
       if (result) {
         let token = jwt.sign({ roll, userId: user._id }, "ssshhhhh");
@@ -103,12 +128,47 @@ app.post("/login", async (req, res) => {
   }
 });
 
-// TEST WELCOME SCREEN
-app.get("/welcome", isloggedIn, (req, res) => {
-  res.render("welcome");
+//login admin
+
+app.get("/login/admin", (req, res) => {
+  res.render("loginAdmin", {
+    error: req.flash("error"),
+    success: req.flash("success"),
+  });
 });
 
-//protected route logic (isloggedIn middleware) 
+app.post("/login/admin", async (req, res) => {
+  let { name, adminId, password } = req.body;
+  try {
+    let admin = await adminModel.findOne({ adminId });
+
+    //login detail check and comparision of passwords
+    bcrypt.compare(password, admin.password, (err, result) => {
+      if (result) {
+        let token = jwt.sign({ adminId }, "ssshhhhh");
+        res.cookie("token", token);
+        res.redirect("/welcome/admin");
+      } else {
+        req.flash("error", "Invalid Inputs");
+        res.redirect("/login/admin");
+      }
+    });
+  } catch (err) {
+    req.flash("error", "No such user");
+    res.redirect("/login/admin");
+  }
+});
+
+// TEST WELCOME SCREEN
+app.get("/welcome", isloggedIn, (req, res) => {
+  res.render("welcomeStudent");
+});
+
+app.get("/welcome/admin", isloggedIn, (req, res) => {
+  res.render("welcomeAdmin");
+});
+
+//protected route logic (isloggedIn middleware)
 function isloggedIn(req, res, next) {
   const token = req.cookies.token;
 
@@ -120,7 +180,7 @@ function isloggedIn(req, res, next) {
   try {
     const data = jwt.verify(token, "ssshhhhh");
     req.user = data;
-    next(); 
+    next();
   } catch (err) {
     console.error("JWT verification failed:", err.message);
     req.flash("error", "Session expired. Please log in again.");

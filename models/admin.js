@@ -2,8 +2,9 @@ const mongoose = require("mongoose");
 
 const adminSchema= mongoose.Schema({
     name:String,
-    teacherId:String,
+    adminId:String,
     password:String,
+    phnNo:Number,
     profilePic:{
         type:String,
         default:"pfp.png"
